@@ -1,18 +1,32 @@
 import Link from 'next/link';
 import { db } from '@/lib/db';
 
+export const dynamic = 'force-dynamic';
+
 async function getResumenGeneral() {
   try {
     const saldos: any = await db`SELECT * FROM vista_saldo_actual`;
-    const totalMovs: any = await db`SELECT COUNT(*)::int AS total FROM movimientos_economicos`;
+    const presupuestos: any = await db`
+      SELECT monto_asignado FROM presupuesto_institucional WHERE id = 1
+    `;
+    const totalMovs: any = await db`
+      SELECT COUNT(*)::int AS total FROM movimientos_economicos
+    `;
+
+    const balance = saldos[0] || { total_ingresos: 0, total_egresos: 0, saldo: 0 };
+    const montoPresupuesto = Number(presupuestos[0]?.monto_asignado) || 5000000;
+    const saldoDisponibleReal =
+      montoPresupuesto + Number(balance.total_ingresos || 0) - Number(balance.total_egresos || 0);
+
     return {
-      saldo: saldos[0]?.saldo || 0,
-      ingresos: saldos[0]?.total_ingresos || 0,
-      egresos: saldos[0]?.total_egresos || 0,
+      saldo: saldoDisponibleReal,
+      ingresos: Number(balance.total_ingresos || 0),
+      egresos: Number(balance.total_egresos || 0),
       cantidadMovimientos: totalMovs[0]?.total || 0,
     };
-  } catch {
-    return { saldo: 0, ingresos: 0, egresos: 0, cantidadMovimientos: 0 };
+  } catch (error) {
+    console.error('Error al cargar resumen general:', error);
+    return { saldo: 5000000, ingresos: 0, egresos: 0, cantidadMovimientos: 0 };
   }
 }
 
@@ -63,9 +77,9 @@ export default async function PortalPrincipal() {
             </p>
           </div>
           <div className="col-lg-4 text-lg-end mt-3 mt-lg-0">
-            <span className="text-muted small d-block">Saldo Disponible en Tesorería</span>
-            <span className="fs-3 fw-bold text-success">
-              ${Number(resumen.saldo).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+            <span className="text-muted d-block small">Saldo Disponible en Tesorería</span>
+            <span className={`fs-3 fw-bold ${resumen.saldo >= 0 ? 'text-success' : 'text-danger'}`}>
+              ${resumen.saldo.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
             </span>
           </div>
         </div>
