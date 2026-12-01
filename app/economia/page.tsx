@@ -27,7 +27,7 @@ async function getDatosEconomicos() {
 
     return {
       balance: saldos[0] || { total_ingresos: 0, total_egresos: 0, saldo: 0 },
-      presupuesto: presupuestos[0] || { monto_asignado: 500000, ciclo: 'Ciclo Lectivo 2026' },
+      presupuesto: presupuestos[0] || { monto_asignado: 5000000, ciclo: 'Ciclo Lectivo 2026' },
       movimientos: movimientos || [],
       categorias: categorias || [],
     };
@@ -35,7 +35,7 @@ async function getDatosEconomicos() {
     console.error('Error al obtener datos económicos:', error);
     return {
       balance: { total_ingresos: 0, total_egresos: 0, saldo: 0 },
-      presupuesto: { monto_asignado: 500000, ciclo: 'Ciclo Lectivo 2026' },
+      presupuesto: { monto_asignado: 5000000, ciclo: 'Ciclo Lectivo 2026' },
       movimientos: [],
       categorias: [],
     };
@@ -69,11 +69,14 @@ export default async function EconomiaPage() {
 
   const { balance, presupuesto, movimientos, categorias } = await getDatosEconomicos();
 
-  const montoPresupuesto = Number(presupuesto.monto_asignado) || 0;
+  const montoPresupuesto = Number(presupuesto.monto_asignado) || 5000000;
+  const totalIngresos = Number(balance.total_ingresos) || 0;
   const totalGastado = Number(balance.total_egresos) || 0;
-  const presupuestoRestante = montoPresupuesto - totalGastado;
+  const fondosTotales = montoPresupuesto + totalIngresos;
+  const saldoDisponible = fondosTotales - totalGastado;
+
   const porcentajeUsado =
-    montoPresupuesto > 0 ? Math.min((totalGastado / montoPresupuesto) * 100, 100) : 0;
+    fondosTotales > 0 ? Math.min((totalGastado / fondosTotales) * 100, 100) : 0;
 
   const colorBarra =
     porcentajeUsado >= 90 ? 'bg-danger' : porcentajeUsado >= 70 ? 'bg-warning' : 'bg-success';
@@ -92,18 +95,18 @@ export default async function EconomiaPage() {
         <div className="d-flex gap-4 text-end">
           <div>
             <span className="text-muted d-block small">Presupuesto Asignado</span>
-            <span className="fs-4 fw-bold text-primary">
+            <span className="fs-4 fw-bold text-info">
               ${montoPresupuesto.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
             </span>
           </div>
           <div className="border-start ps-4">
-            <span className="text-muted d-block small">Saldo de Caja</span>
+            <span className="text-muted d-block small">Saldo Disponible Total</span>
             <span
               className={`fs-4 fw-bold ${
-                Number(balance.saldo) >= 0 ? 'text-success' : 'text-danger'
+                saldoDisponible >= 0 ? 'text-success' : 'text-danger'
               }`}
             >
-              ${Number(balance.saldo).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+              ${saldoDisponible.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
             </span>
           </div>
         </div>
@@ -115,10 +118,18 @@ export default async function EconomiaPage() {
           <div className="row align-items-center g-3">
             <div className="col-12 col-lg-7">
               <div className="d-flex justify-content-between align-items-center mb-1">
-                <span className="fw-bold">Ejecución del Presupuesto ({porcentajeUsado.toFixed(1)}%)</span>
+                <span className="fw-bold">
+                  Ejecución de Fondos ({porcentajeUsado.toFixed(1)}%)
+                </span>
                 <span className="small text-muted">
-                  Gastado: <strong>${totalGastado.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</strong>{' '}
-                  de <strong>${montoPresupuesto.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</strong>
+                  Gastado:{' '}
+                  <strong>
+                    ${totalGastado.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                  </strong>{' '}
+                  de{' '}
+                  <strong>
+                    ${fondosTotales.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                  </strong>
                 </span>
               </div>
 
@@ -133,11 +144,17 @@ export default async function EconomiaPage() {
               <div className="d-flex justify-content-between small">
                 <span className="text-muted">
                   Ingresos extras recaudados: +$
-                  {Number(balance.total_ingresos).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                  {totalIngresos.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
                 </span>
-                <span className={presupuestoRestante >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold'}>
-                  {presupuestoRestante >= 0 ? 'Presupuesto disponible: ' : 'Excedido por: '}$
-                  {Math.abs(presupuestoRestante).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                <span
+                  className={
+                    saldoDisponible >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold'
+                  }
+                >
+                  {saldoDisponible >= 0 ? 'Disponible real: ' : 'Déficit actual: '}$
+                  {Math.abs(saldoDisponible).toLocaleString('es-AR', {
+                    minimumFractionDigits: 2,
+                  })}
                 </span>
               </div>
             </div>
@@ -163,7 +180,10 @@ export default async function EconomiaPage() {
                 </div>
                 <div className="col-5">
                   <input type="hidden" name="ciclo" value={presupuesto.ciclo} />
-                  <button type="submit" className="btn btn-sm btn-outline-primary w-100 fw-semibold">
+                  <button
+                    type="submit"
+                    className="btn btn-sm btn-outline-primary w-100 fw-semibold"
+                  >
                     Fijar Monto
                   </button>
                 </div>
