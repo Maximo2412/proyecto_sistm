@@ -6,6 +6,9 @@ export const dynamic = 'force-dynamic';
 async function getDatosTransparencia() {
   try {
     const saldos: any = await db`SELECT * FROM vista_saldo_actual`;
+    const presupuestos: any = await db`
+      SELECT monto_asignado, ciclo FROM presupuesto_institucional WHERE id = 1
+    `;
     const movimientos: any = await db`
       SELECT m.id, m.tipo, m.monto, m.fecha, m.descripcion, c.nombre AS categoria
       FROM movimientos_economicos m
@@ -15,58 +18,71 @@ async function getDatosTransparencia() {
 
     return {
       balance: saldos[0] || { total_ingresos: 0, total_egresos: 0, saldo: 0 },
+      presupuesto: presupuestos[0] || { monto_asignado: 500000, ciclo: 'Ciclo Lectivo 2026' },
       movimientos: movimientos || [],
     };
   } catch (error) {
     console.error('Error al cargar transparencia:', error);
     return {
       balance: { total_ingresos: 0, total_egresos: 0, saldo: 0 },
+      presupuesto: { monto_asignado: 500000, ciclo: 'Ciclo Lectivo 2026' },
       movimientos: [],
     };
   }
 }
 
 export default async function TransparenciaPage() {
-  const { balance, movimientos } = await getDatosTransparencia();
+  const { balance, presupuesto, movimientos } = await getDatosTransparencia();
 
   return (
     <main className="container py-4">
       <div className="p-4 mb-4 bg-body-tertiary rounded border shadow-sm">
         <h1 className="h2 fw-bold text-primary mb-1">Transparencia Económica</h1>
         <p className="text-muted mb-0">
-          Estado financiero y registro público de movimientos de la E.E.S.T. N.° 8 «Almafuerte».
+          Estado financiero y registro público de movimientos de la E.E.S.T. N.° 8 «Almafuerte» ({presupuesto.ciclo}).
         </p>
       </div>
 
-      {/* Tarjetas resumen */}
+      {/* Tarjetas resumen (4 columnas) */}
       <div className="row g-3 mb-4 text-center">
-        <div className="col-12 col-md-4">
+        <div className="col-12 col-md-3">
+          <div className="card bg-body-tertiary border shadow-sm h-100">
+            <div className="card-body">
+              <span className="text-muted small d-block mb-1">Presupuesto Asignado</span>
+              <span className="fs-4 fw-bold text-info">
+                ${Number(presupuesto.monto_asignado).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="col-12 col-md-3">
           <div className="card bg-body-tertiary border shadow-sm h-100">
             <div className="card-body">
               <span className="text-muted small d-block mb-1">Total Ingresos</span>
-              <span className="fs-3 fw-bold text-success">
+              <span className="fs-4 fw-bold text-success">
                 +${Number(balance.total_ingresos).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
         </div>
 
-        <div className="col-12 col-md-4">
+        <div className="col-12 col-md-3">
           <div className="card bg-body-tertiary border shadow-sm h-100">
             <div className="card-body">
               <span className="text-muted small d-block mb-1">Total Egresos</span>
-              <span className="fs-3 fw-bold text-danger">
+              <span className="fs-4 fw-bold text-danger">
                 -${Number(balance.total_egresos).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
         </div>
 
-        <div className="col-12 col-md-4">
+        <div className="col-12 col-md-3">
           <div className="card bg-body-tertiary border shadow-sm h-100">
             <div className="card-body">
               <span className="text-muted small d-block mb-1">Saldo Disponible</span>
-              <span className="fs-3 fw-bold text-primary">
+              <span className="fs-4 fw-bold text-primary">
                 ${Number(balance.saldo).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
               </span>
             </div>
