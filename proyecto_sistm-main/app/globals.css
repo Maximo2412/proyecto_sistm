@@ -1,7 +1,0 @@
-/* app/globals.css */
-body {
-  background-color: var(--bs-body-bg);
-  color: var(--bs-body-color);
-  min-height: 100vh;
-  transition: background-color 0.2s ease, color 0.2s ease;
-}
