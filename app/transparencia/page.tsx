@@ -18,14 +18,14 @@ async function getDatosTransparencia() {
 
     return {
       balance: saldos[0] || { total_ingresos: 0, total_egresos: 0, saldo: 0 },
-      presupuesto: presupuestos[0] || { monto_asignado: 500000, ciclo: 'Ciclo Lectivo 2026' },
+      presupuesto: presupuestos[0] || { monto_asignado: 5000000, ciclo: 'Ciclo Lectivo 2026' },
       movimientos: movimientos || [],
     };
   } catch (error) {
     console.error('Error al cargar transparencia:', error);
     return {
       balance: { total_ingresos: 0, total_egresos: 0, saldo: 0 },
-      presupuesto: { monto_asignado: 500000, ciclo: 'Ciclo Lectivo 2026' },
+      presupuesto: { monto_asignado: 5000000, ciclo: 'Ciclo Lectivo 2026' },
       movimientos: [],
     };
   }
@@ -33,6 +33,11 @@ async function getDatosTransparencia() {
 
 export default async function TransparenciaPage() {
   const { balance, presupuesto, movimientos } = await getDatosTransparencia();
+
+  const montoPresupuesto = Number(presupuesto.monto_asignado) || 5000000;
+  const totalIngresos = Number(balance.total_ingresos) || 0;
+  const totalEgresos = Number(balance.total_egresos) || 0;
+  const saldoReal = montoPresupuesto + totalIngresos - totalEgresos;
 
   return (
     <main className="container py-4">
@@ -50,7 +55,7 @@ export default async function TransparenciaPage() {
             <div className="card-body">
               <span className="text-muted small d-block mb-1">Presupuesto Asignado</span>
               <span className="fs-4 fw-bold text-info">
-                ${Number(presupuesto.monto_asignado).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                ${montoPresupuesto.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
@@ -61,7 +66,7 @@ export default async function TransparenciaPage() {
             <div className="card-body">
               <span className="text-muted small d-block mb-1">Total Ingresos</span>
               <span className="fs-4 fw-bold text-success">
-                +${Number(balance.total_ingresos).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                +${totalIngresos.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
@@ -72,7 +77,7 @@ export default async function TransparenciaPage() {
             <div className="card-body">
               <span className="text-muted small d-block mb-1">Total Egresos</span>
               <span className="fs-4 fw-bold text-danger">
-                -${Number(balance.total_egresos).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                -${totalEgresos.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
@@ -82,8 +87,8 @@ export default async function TransparenciaPage() {
           <div className="card bg-body-tertiary border shadow-sm h-100">
             <div className="card-body">
               <span className="text-muted small d-block mb-1">Saldo Disponible</span>
-              <span className="fs-4 fw-bold text-primary">
-                ${Number(balance.saldo).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+              <span className={`fs-4 fw-bold ${saldoReal >= 0 ? 'text-primary' : 'text-danger'}`}>
+                ${saldoReal.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
@@ -92,9 +97,9 @@ export default async function TransparenciaPage() {
 
       {/* Gráfico circular estadístico */}
       <GraficoTransparencia
-        ingresos={Number(balance.total_ingresos)}
-        egresos={Number(balance.total_egresos)}
-        saldo={Number(balance.saldo)}
+        ingresos={totalIngresos}
+        egresos={totalEgresos}
+        saldo={saldoReal}
       />
 
       {/* Tabla pública de movimientos */}
