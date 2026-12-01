@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { db } from '@/lib/db';
 import { getUsuarioActual } from '../_actions/auth';
 import { crearMovimiento } from '../_actions/movimientos';
+import { actualizarPresupuesto } from '../_actions/presupuesto';
 import { tienePermiso } from '@/lib/roles';
 import SubmitButton from '@/components/SubmitButton';
 import AccionesTabla from '@/components/AccionesTabla';
@@ -9,6 +10,11 @@ import AccionesTabla from '@/components/AccionesTabla';
 async function getDatosEconomicos() {
   try {
     const saldos: any = await db`SELECT * FROM vista_saldo_actual`;
+    const presupuestos: any = await db`
+      SELECT monto_asignado, ciclo, ultima_actualizacion
+      FROM presupuesto_institucional
+      WHERE id = 1
+    `;
     const movimientos: any = await db`
       SELECT m.id, m.tipo, m.monto, m.fecha, m.descripcion, m.categoria_id, c.nombre AS categoria 
       FROM movimientos_economicos m 
@@ -21,6 +27,7 @@ async function getDatosEconomicos() {
 
     return {
       balance: saldos[0] || { total_ingresos: 0, total_egresos: 0, saldo: 0 },
+      presupuesto: presupuestos[0] || { monto_asignado: 500000, ciclo: 'Ciclo Lectivo 2026' },
       movimientos: movimientos || [],
       categorias: categorias || [],
     };
@@ -28,6 +35,7 @@ async function getDatosEconomicos() {
     console.error('Error al obtener datos económicos:', error);
     return {
       balance: { total_ingresos: 0, total_egresos: 0, saldo: 0 },
+      presupuesto: { monto_asignado: 500000, ciclo: 'Ciclo Lectivo 2026' },
       movimientos: [],
       categorias: [],
     };
@@ -43,7 +51,7 @@ export default async function EconomiaPage() {
         <div className="card bg-body-tertiary border shadow-sm p-4">
           <h4 className="text-danger fw-bold mb-2">Acceso restringido</h4>
           <p className="text-muted">
-            El módulo de <strong>Tesorería y Gastos</strong> está habilitado únicamente para{' '}
+            El módulo de <strong>Tesorería y Presupuesto</strong> está habilitado únicamente para{' '}
             <strong>Cooperadora</strong> y <strong>Directivos</strong>.
           </p>
           <div className="d-flex justify-content-center gap-2 mt-3">
@@ -59,25 +67,113 @@ export default async function EconomiaPage() {
     );
   }
 
-  const { balance, movimientos, categorias } = await getDatosEconomicos();
+  const { balance, presupuesto, movimientos, categorias } = await getDatosEconomicos();
+
+  const montoPresupuesto = Number(presupuesto.monto_asignado) || 0;
+  const totalGastado = Number(balance.total_egresos) || 0;
+  const presupuestoRestante = montoPresupuesto - totalGastado;
+  const porcentajeUsado =
+    montoPresupuesto > 0 ? Math.min((totalGastado / montoPresupuesto) * 100, 100) : 0;
+
+  const colorBarra =
+    porcentajeUsado >= 90 ? 'bg-danger' : porcentajeUsado >= 70 ? 'bg-warning' : 'bg-success';
 
   return (
     <main className="container py-4">
-      <div className="d-flex justify-content-between align-items-center mb-4 p-3 bg-body-tertiary rounded shadow-sm border">
+      {/* Encabezado principal */}
+      <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 p-3 bg-body-tertiary rounded shadow-sm border gap-3">
         <div>
-          <h1 className="h3 mb-0 text-primary fw-bold">Tesorería y Movimientos</h1>
+          <h1 className="h3 mb-0 text-primary fw-bold">Tesorería y Presupuesto</h1>
           <small className="text-muted">
-            Gestión de ingresos y egresos · Sesión: {usuario.nombre}
+            {presupuesto.ciclo} · Sesión: {usuario.nombre}
           </small>
         </div>
-        <div className="text-end">
-          <span className="text-muted d-block small">Saldo actual</span>
-          <span className="fs-4 fw-bold text-success">
-            ${Number(balance.saldo).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
-          </span>
+
+        <div className="d-flex gap-4 text-end">
+          <div>
+            <span className="text-muted d-block small">Presupuesto Asignado</span>
+            <span className="fs-4 fw-bold text-primary">
+              ${montoPresupuesto.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+            </span>
+          </div>
+          <div className="border-start ps-4">
+            <span className="text-muted d-block small">Saldo de Caja</span>
+            <span
+              className={`fs-4 fw-bold ${
+                Number(balance.saldo) >= 0 ? 'text-success' : 'text-danger'
+              }`}
+            >
+              ${Number(balance.saldo).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+            </span>
+          </div>
         </div>
       </div>
 
+      {/* Tarjeta de Control de Presupuesto */}
+      <div className="card bg-body-tertiary border shadow-sm mb-4">
+        <div className="card-body">
+          <div className="row align-items-center g-3">
+            <div className="col-12 col-lg-7">
+              <div className="d-flex justify-content-between align-items-center mb-1">
+                <span className="fw-bold">Ejecución del Presupuesto ({porcentajeUsado.toFixed(1)}%)</span>
+                <span className="small text-muted">
+                  Gastado: <strong>${totalGastado.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</strong>{' '}
+                  de <strong>${montoPresupuesto.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</strong>
+                </span>
+              </div>
+
+              <div className="progress mb-2" style={{ height: '14px' }}>
+                <div
+                  className={`progress-bar ${colorBarra}`}
+                  role="progressbar"
+                  style={{ width: `${porcentajeUsado}%` }}
+                />
+              </div>
+
+              <div className="d-flex justify-content-between small">
+                <span className="text-muted">
+                  Ingresos extras recaudados: +$
+                  {Number(balance.total_ingresos).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                </span>
+                <span className={presupuestoRestante >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold'}>
+                  {presupuestoRestante >= 0 ? 'Presupuesto disponible: ' : 'Excedido por: '}$
+                  {Math.abs(presupuestoRestante).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+            </div>
+
+            {/* Formulario rápido para fijar o actualizar el presupuesto */}
+            <div className="col-12 col-lg-5 border-lg-start">
+              <form action={actualizarPresupuesto} className="row g-2 align-items-end">
+                <div className="col-7">
+                  <label htmlFor="monto_asignado" className="form-label fw-bold small mb-1">
+                    Definir Presupuesto ($ ARS)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="999999999"
+                    id="monto_asignado"
+                    name="monto_asignado"
+                    defaultValue={montoPresupuesto}
+                    className="form-control form-control-sm"
+                    required
+                  />
+                </div>
+                <div className="col-5">
+                  <input type="hidden" name="ciclo" value={presupuesto.ciclo} />
+                  <button type="submit" className="btn btn-sm btn-outline-primary w-100 fw-semibold">
+                    Fijar Monto
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Formulario de movimientos + Historial */}
       <div className="row g-4">
         <div className="col-12 col-lg-4">
           <div className="card bg-body-tertiary border shadow-sm">
@@ -90,9 +186,9 @@ export default async function EconomiaPage() {
                   <label htmlFor="tipo" className="form-label fw-bold">
                     Tipo de movimiento
                   </label>
-                  <select className="form-select" id="tipo" name="tipo" defaultValue="ingreso">
+                  <select className="form-select" id="tipo" name="tipo" defaultValue="egreso">
+                    <option value="egreso">Egreso / Gasto (-)</option>
                     <option value="ingreso">Ingreso (+)</option>
-                    <option value="egreso">Egreso (-)</option>
                   </select>
                 </div>
 
@@ -119,7 +215,7 @@ export default async function EconomiaPage() {
                     className="form-control"
                     id="descripcion"
                     name="descripcion"
-                    placeholder="Ej: Insumos de taller"
+                    placeholder="Ej: Compra de cables UTP Cat 6"
                     maxLength={150}
                     required
                   />
