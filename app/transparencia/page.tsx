@@ -1,4 +1,4 @@
-import { db } from '@/lib/db';
+ import { db } from '@/lib/db';
 import GraficoTransparencia from '@/components/GraficoTransparencia';
 
 export const dynamic = 'force-dynamic';
