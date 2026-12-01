@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import GraficoTransparencia from '@/components/GraficoTransparencia';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,6 +73,13 @@ export default async function TransparenciaPage() {
           </div>
         </div>
       </div>
+
+      {/* Gráfico circular estadístico */}
+      <GraficoTransparencia
+        ingresos={Number(balance.total_ingresos)}
+        egresos={Number(balance.total_egresos)}
+        saldo={Number(balance.saldo)}
+      />
 
       {/* Tabla pública de movimientos */}
       <div className="card bg-body-tertiary border shadow-sm">
