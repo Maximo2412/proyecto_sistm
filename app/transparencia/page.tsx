@@ -1,72 +1,149 @@
-'use server';
-
 import { db } from '@/lib/db';
-import { revalidatePath } from 'next/cache';
 
-function validarDatos(tipo: string, descripcion: string, monto: number, fecha: string) {
-  if (!['INGRESO', 'EGRESO'].includes(tipo)) return false;
-  if (!descripcion || descripcion.trim().length < 2 || descripcion.length > 150) return false;
-  if (isNaN(monto) || monto <= 0 || monto > 999999999) return false;
-  if (!fecha || fecha < '2020-01-01' || fecha > '2035-12-31') return false;
-  return true;
+export const dynamic = 'force-dynamic';
+
+async function getDatosTransparencia() {
+  try {
+    const saldos: any = await db`SELECT * FROM vista_saldo_actual`;
+    const movimientos: any = await db`
+      SELECT m.id, m.tipo, m.monto, m.fecha, m.descripcion, c.nombre AS categoria
+      FROM movimientos_economicos m
+      LEFT JOIN categorias_economicas c ON m.categoria_id = c.id
+      ORDER BY m.fecha DESC, m.id DESC
+    `;
+
+    return {
+      balance: saldos[0] || { total_ingresos: 0, total_egresos: 0, saldo: 0 },
+      movimientos: movimientos || [],
+    };
+  } catch (error) {
+    console.error('Error al cargar transparencia:', error);
+    return {
+      balance: { total_ingresos: 0, total_egresos: 0, saldo: 0 },
+      movimientos: [],
+    };
+  }
 }
 
-export async function crearMovimiento(formData: FormData) {
-  const tipo = (formData.get('tipo') as string)?.toUpperCase();
-  const descripcion = (formData.get('descripcion') as string)?.trim();
-  const monto = Number(parseFloat(formData.get('monto') as string).toFixed(2));
-  const fecha = formData.get('fecha') as string;
-  const categoriaRaw = formData.get('categoria_id');
+export default async function TransparenciaPage() {
+  const { balance, movimientos } = await getDatosTransparencia();
 
-  if (!validarDatos(tipo, descripcion, monto, fecha)) return;
+  return (
+    <main className="container py-4">
+      <div className="p-4 mb-4 bg-body-tertiary rounded border shadow-sm">
+        <h1 className="h2 fw-bold text-primary mb-1">Transparencia Económica</h1>
+        <p className="text-muted mb-0">
+          Estado financiero y registro público de movimientos de la E.E.S.T. N.° 8 «Almafuerte».
+        </p>
+      </div>
 
-  const categoriaId = categoriaRaw ? parseInt(categoriaRaw as string, 10) : null;
+      {/* Tarjetas resumen */}
+      <div className="row g-3 mb-4 text-center">
+        <div className="col-12 col-md-4">
+          <div className="card bg-body-tertiary border shadow-sm h-100">
+            <div className="card-body">
+              <span className="text-muted small d-block mb-1">Total Ingresos</span>
+              <span className="fs-3 fw-bold text-success">
+                +${Number(balance.total_ingresos).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+          </div>
+        </div>
 
-  await db`
-    INSERT INTO movimientos_economicos (tipo, descripcion, monto, fecha, categoria_id, responsable_id)
-    VALUES (${tipo}, ${descripcion}, ${monto}, ${fecha}, ${categoriaId}, 1)
-  `;
+        <div className="col-12 col-md-4">
+          <div className="card bg-body-tertiary border shadow-sm h-100">
+            <div className="card-body">
+              <span className="text-muted small d-block mb-1">Total Egresos</span>
+              <span className="fs-3 fw-bold text-danger">
+                -${Number(balance.total_egresos).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+          </div>
+        </div>
 
-  revalidatePath('/');
-  revalidatePath('/economia');
-  revalidatePath('/transparencia');
-}
+        <div className="col-12 col-md-4">
+          <div className="card bg-body-tertiary border shadow-sm h-100">
+            <div className="card-body">
+              <span className="text-muted small d-block mb-1">Saldo Disponible</span>
+              <span className="fs-3 fw-bold text-primary">
+                ${Number(balance.saldo).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
 
-export async function editarMovimiento(id: number, formData: FormData) {
-  const tipo = (formData.get('tipo') as string)?.toUpperCase();
-  const descripcion = (formData.get('descripcion') as string)?.trim();
-  const monto = Number(parseFloat(formData.get('monto') as string).toFixed(2));
-  const fecha = formData.get('fecha') as string;
-  const categoriaRaw = formData.get('categoria_id');
+      {/* Tabla pública de movimientos */}
+      <div className="card bg-body-tertiary border shadow-sm">
+        <div className="card-header bg-body-secondary d-flex justify-content-between align-items-center py-3">
+          <h5 className="mb-0 fw-bold">Registro Público de Movimientos</h5>
+          <span className="badge bg-secondary">{movimientos.length} registros</span>
+        </div>
+        <div className="card-body p-0">
+          <div className="table-responsive">
+            <table className="table table-hover align-middle mb-0">
+              <thead className="border-bottom">
+                <tr>
+                  <th className="ps-3">Fecha</th>
+                  <th>Concepto</th>
+                  <th>Categoría</th>
+                  <th>Tipo</th>
+                  <th className="text-end pe-3">Monto</th>
+                </tr>
+              </thead>
+              <tbody>
+                {movimientos.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-center py-4 text-muted">
+                      No hay movimientos públicos registrados.
+                    </td>
+                  </tr>
+                ) : (
+                  movimientos.map((m: any) => {
+                    const esIngreso = m.tipo?.toUpperCase() === 'INGRESO';
+                    const fechaFormatted = m.fecha
+                      ? new Date(m.fecha).toLocaleDateString('es-AR', { timeZone: 'UTC' })
+                      : '-';
 
-  if (!id || !validarDatos(tipo, descripcion, monto, fecha)) return;
-
-  const categoriaId = categoriaRaw ? parseInt(categoriaRaw as string, 10) : null;
-
-  await db`
-    UPDATE movimientos_economicos 
-    SET tipo = ${tipo}, 
-        descripcion = ${descripcion}, 
-        monto = ${monto}, 
-        fecha = ${fecha}, 
-        categoria_id = ${categoriaId}
-    WHERE id = ${id}
-  `;
-
-  revalidatePath('/');
-  revalidatePath('/economia');
-  revalidatePath('/transparencia');
-}
-
-export async function eliminarMovimiento(id: number) {
-  if (!id) return;
-
-  await db`
-    DELETE FROM movimientos_economicos 
-    WHERE id = ${id}
-  `;
-
-  revalidatePath('/');
-  revalidatePath('/economia');
-  revalidatePath('/transparencia');
+                    return (
+                      <tr key={m.id}>
+                        <td className="ps-3 text-muted">{fechaFormatted}</td>
+                        <td className="fw-semibold">{m.descripcion || '-'}</td>
+                        <td>
+                          <span className="badge bg-body-secondary text-body border">
+                            {m.categoria || 'Sin categoría'}
+                          </span>
+                        </td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              esIngreso
+                                ? 'bg-success-subtle text-success border border-success-subtle'
+                                : 'bg-danger-subtle text-danger border border-danger-subtle'
+                            }`}
+                          >
+                            {m.tipo}
+                          </span>
+                        </td>
+                        <td
+                          className={`text-end pe-3 fw-bold ${
+                            esIngreso ? 'text-success' : 'text-danger'
+                          }`}
+                        >
+                          {esIngreso ? '+' : '-'}$
+                          {Number(m.monto).toLocaleString('es-AR', {
+                            minimumFractionDigits: 2,
+                          })}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  );
 }
